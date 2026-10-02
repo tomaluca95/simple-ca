@@ -1,51 +1,84 @@
+# A root that only signs intermediates, a generic intermediate, and two
+# intermediates reserved for an ACME server (one RSA, one ECDSA). What makes
+# the last two "ACME" is only the policy they point at: simple-ca itself knows
+# nothing about ACME. See README.md, "CA hierarchy".
 data_directory: ./tmp/
 http_server:
     listen_address: 127.0.0.1
     listen_port: 5000
-all_ca_configs:
-    ca_rsa:
+    timeout: 5s
+certificate_authorities:
+    root:
         subject:
-            common_name: "My CA RSA"
-            country:
-                - "IT"
-            organization:
-                - "ACME Corp"
-            organizational_unit:
-                - "PKI"
+            common_name: "Example Root CA"
+            country: ["IT"]
+            organization: ["Example"]
         validity:
-            months: 1
-        key_config:
-            type: rsa
-            config:
-                size: 4096
-        crl_ttl: 12h
-        permitted_dns_domains_critical: true
-        permitted_ip_ranges:
-            - 192.168.0.0/16
-            - 10.0.0.0/8
-            
-        opa_url_sign: http://localhost:8181/v1/data/simple_ca/allow
-        opa_url_revoke: http://localhost:8181/v1/data/simple_ca/allow
-    ca_ecdsa:
-        subject:
-            common_name: "My CA ECDSA"
-            country:
-                - "IT"
-            organization:
-                - "ACME Corp"
-            organizational_unit:
-                - "PKI"
-        validity:
-            months: 1
+            not_after: 2036-01-01T00:00:00Z
         key_config:
             type: ecdsa
-            config:
-                curve_name: P-256
+            curve: P-384
+        crl_ttl: 168h
+        # Room for one level of intermediates, which may not sign CAs.
+        path_len: 1
+        # The policy refuses leaves on a CA without a parent, so the root
+        # signs intermediates only.
+        policy:
+            url: http://localhost:8181/v1/data/simple_ca/decision
+            timeout: 500ms
+
+    generic:
+        parent: root
+        subject:
+            common_name: "Example Issuing CA"
+            organization: ["Example"]
+        validity:
+            not_after: 2031-01-01T00:00:00Z
+        key_config:
+            type: rsa
+            size: 3072
         crl_ttl: 12h
-        permitted_dns_domains_critical: true
-        permitted_ip_ranges:
-            - 192.168.0.0/16
-            - 10.0.0.0/8
-            
-        opa_url_sign: http://localhost:8181/v1/data/simple_ca/allow
-        opa_url_revoke: http://localhost:8181/v1/data/simple_ca/allow
+        clock_skew: 5m
+        name_constraints:
+            critical: true
+            permitted_dns_domains: [example.com]
+            permitted_ip_ranges: [192.168.0.0/16, 10.0.0.0/8]
+        policy:
+            url: http://localhost:8181/v1/data/simple_ca/decision
+            timeout: 500ms
+
+    acme_rsa:
+        parent: root
+        subject:
+            common_name: "Example ACME RSA CA"
+            organization: ["Example"]
+        validity:
+            not_after: 2031-01-01T00:00:00Z
+        key_config:
+            type: rsa
+            size: 3072
+        crl_ttl: 12h
+        clock_skew: 5m
+        idempotency_window: 24h
+        # examples/opa-policies/acme: verifies the JWT simple-acme-server
+        # sends on every request and applies the ACME CSR rules.
+        policy:
+            url: http://localhost:8182/v1/data/simple_ca_acme/decision
+            timeout: 500ms
+
+    acme_ecdsa:
+        parent: root
+        subject:
+            common_name: "Example ACME ECDSA CA"
+            organization: ["Example"]
+        validity:
+            not_after: 2031-01-01T00:00:00Z
+        key_config:
+            type: ecdsa
+            curve: P-256
+        crl_ttl: 12h
+        clock_skew: 5m
+        idempotency_window: 24h
+        policy:
+            url: http://localhost:8182/v1/data/simple_ca_acme/decision
+            timeout: 500ms

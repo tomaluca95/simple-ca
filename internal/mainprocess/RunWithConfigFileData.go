@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"log/slog"
 
 	"github.com/tomaluca95/simple-ca/internal/caissuingprocess"
 	"github.com/tomaluca95/simple-ca/internal/types"
@@ -12,37 +12,33 @@ import (
 
 func RunWithConfigFileData(
 	ctx context.Context,
-	logger types.Logger,
+	logger *slog.Logger,
 	configFile types.ConfigFileType,
 ) error {
-	if err := os.MkdirAll(configFile.DataDirectory, os.FileMode(0o711)); err != nil {
+	cas, unlock, err := caissuingprocess.Open(ctx, logger, configFile)
+	if err != nil {
 		return err
 	}
+	defer func() {
+		if err := unlock(); err != nil {
+			logger.ErrorContext(ctx, "failed to release the data directory lock", "err", err)
+		}
+	}()
+
 	allErrors := []error{}
-	for caId, caConfig := range configFile.AllCaConfigs {
-		oneCa, err := caissuingprocess.LoadOneCa(
-			ctx,
-			logger,
-			caId,
-			configFile.DataDirectory,
-			caConfig,
-		)
-		if err != nil {
+	for _, caId := range configFile.CaIdsParentsFirst() {
+		oneCa := cas[caId]
+		input := map[string]any{"runtime": "cli", "authorization": ""}
+		if err := oneCa.IssueAllCsrInQueue(ctx, input); err != nil {
 			allErrors = append(allErrors,
 				fmt.Errorf("error in %s: %w", caId, err),
 			)
-		} else {
-			if err := oneCa.IssueAllCsrInQueue(); err != nil {
-				allErrors = append(allErrors,
-					fmt.Errorf("error in %s: %w", caId, err),
-				)
-			}
+		}
 
-			if err := oneCa.UpdateCrl(); err != nil {
-				allErrors = append(allErrors,
-					fmt.Errorf("error in %s: %w", caId, err),
-				)
-			}
+		if err := oneCa.UpdateCrl(); err != nil {
+			allErrors = append(allErrors,
+				fmt.Errorf("error in %s: %w", caId, err),
+			)
 		}
 	}
 	if len(allErrors) > 0 {

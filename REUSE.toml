@@ -1,0 +1,10 @@
+# Licensing for the whole project (https://reuse.software). "override" makes this the only
+# source: the copyright lines quoted inside THIRD_PARTY_LICENSES belong to the third-party
+# modules it reproduces, which keep their own terms.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "override"
+SPDX-FileCopyrightText = "2024-2026 Luca Toma"
+SPDX-License-Identifier = "GPL-3.0-only"

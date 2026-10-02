@@ -1,0 +1,36 @@
+{
+  "simple_ca_acme_cas": {
+    "acme_rsa": {
+      "issuer": "simple-acme-server",
+      "audience": "simple-ca/acme_rsa",
+      "keys": {
+        "acme-rsa-a": {
+          "alg": "RS256",
+          "public_key": "-----BEGIN PUBLIC KEY-----\nREPLACE with: openssl pkey -in <auth.keys.acme-rsa-a private_key_file> -pubout\n-----END PUBLIC KEY-----\n"
+        }
+      },
+      "max_leaf_lifetime": "336h",
+      "dns_suffixes": [
+        ".internal.example",
+        ".example.com"
+      ],
+      "acme_base_url": "https://acme.example.com"
+    },
+    "acme_ecdsa": {
+      "issuer": "simple-acme-server",
+      "audience": "simple-ca/acme_ecdsa",
+      "keys": {
+        "acme-ecdsa-a": {
+          "alg": "ES256",
+          "public_key": "-----BEGIN PUBLIC KEY-----\nREPLACE with: openssl pkey -in <auth.keys.acme-ecdsa-a private_key_file> -pubout\n-----END PUBLIC KEY-----\n"
+        }
+      },
+      "max_leaf_lifetime": "336h",
+      "dns_suffixes": [
+        ".internal.example",
+        ".example.com"
+      ],
+      "acme_base_url": "https://acme.example.com"
+    }
+  }
+}
