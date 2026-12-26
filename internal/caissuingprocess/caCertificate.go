@@ -97,6 +97,10 @@ func caCertificateTemplate(
 	}
 
 	now := time.Now()
+	notBefore := now.Add(-caConfig.ClockSkew)
+	if !caConfig.Validity.NotBefore.IsZero() {
+		notBefore = caConfig.Validity.NotBefore.UTC().Truncate(time.Second)
+	}
 	return &x509.Certificate{
 		Subject: pkix.Name{
 			CommonName:         caConfig.Subject.CommonName,
@@ -111,12 +115,11 @@ func caCertificateTemplate(
 		SerialNumber:   serialNumber,
 		SubjectKeyId:   keyId,
 		AuthorityKeyId: authorityKeyId,
-		// notBefore is backdated by the configured skew so a verifier whose
-		// clock lags accepts a freshly issued certificate. It is fixed when the
-		// certificate is signed, and the load check does not look at it: the
-		// expiry is declared, not derived, so nothing here depends on when the
-		// load happens.
-		NotBefore: now.Add(-caConfig.ClockSkew),
+		// A declared start is fixed when the certificate is signed and compared
+		// on load. Without one, notBefore is backdated by the configured skew
+		// so a verifier whose clock lags accepts a freshly issued certificate;
+		// that dynamic fallback is not compared on load.
+		NotBefore: notBefore,
 		// Trimmed to whole seconds because that is what a certificate carries:
 		// a configuration naming a finer instant would create a certificate
 		// that the load check then refused as different from the config.
@@ -178,11 +181,11 @@ func loadOrCreateCaCertificate(
 	case !os.IsNotExist(statErr):
 		return nil, statErr
 	default:
-		if err := createCaCertificate(ctx, logger, caId, certificateFilename, templateCertificate, caPrivateKey, parent); err != nil {
+		if err := createCaCertificate(ctx, logger, caId, certificateFilename, templateCertificate, caPrivateKey, parent, !caConfig.Validity.NotBefore.IsZero()); err != nil {
 			return nil, err
 		}
 	}
-	return readCaCertificate(certificateFilename, templateCertificate, parent)
+	return readCaCertificate(certificateFilename, templateCertificate, parent, !caConfig.Validity.NotBefore.IsZero())
 }
 
 // createCaCertificate signs the CA certificate (self-signed for a root, by parent for an
@@ -195,6 +198,7 @@ func createCaCertificate(
 	templateCertificate *x509.Certificate,
 	caPrivateKey crypto.Signer,
 	parent *OneCaType,
+	compareNotBefore bool,
 ) error {
 	// Only checked when the certificate is about to be created. A CA whose
 	// expiry has passed must still load, so that what is left of its
@@ -215,7 +219,7 @@ func createCaCertificate(
 		}
 		return writeCertificateFileExclusive(certificateFilename, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 	}
-	pemBytes, err := parent.adoptPendingChild(ctx, caId, templateCertificate, caPrivateKey.Public())
+	pemBytes, err := parent.adoptPendingChild(ctx, caId, templateCertificate, caPrivateKey.Public(), compareNotBefore)
 	if err != nil {
 		return err
 	}
@@ -236,7 +240,7 @@ func createCaCertificate(
 
 // readCaCertificate reads the stored CA certificate, which must match the configuration and,
 // for an intermediate, carry the parent's signature.
-func readCaCertificate(certificateFilename string, templateCertificate *x509.Certificate, parent *OneCaType) (*x509.Certificate, error) {
+func readCaCertificate(certificateFilename string, templateCertificate *x509.Certificate, parent *OneCaType, compareNotBefore bool) (*x509.Certificate, error) {
 	certificateContent, err := os.ReadFile(certificateFilename)
 	if err != nil {
 		return nil, err
@@ -246,7 +250,7 @@ func readCaCertificate(certificateFilename string, templateCertificate *x509.Cer
 		return nil, err
 	}
 
-	if differences := certificateTemplateDifferences(templateCertificate, certificate); len(differences) > 0 {
+	if differences := certificateTemplateDifferences(templateCertificate, certificate, compareNotBefore); len(differences) > 0 {
 		return nil, fmt.Errorf("%w: %s differs in %s", ErrCaCertificateMismatch, certificateFilename, strings.Join(differences, ", "))
 	}
 	signer := certificate
@@ -262,7 +266,7 @@ func readCaCertificate(certificateFilename string, templateCertificate *x509.Cer
 	return certificate, nil
 }
 
-func certificateTemplateDifferences(templateCertificate *x509.Certificate, certificate *x509.Certificate) []string {
+func certificateTemplateDifferences(templateCertificate *x509.Certificate, certificate *x509.Certificate, compareNotBefore bool) []string {
 	differences := []string{}
 	// The expiry is the one value a load must not rebuild from the clock. The
 	// configuration declares an instant, the certificate carries an instant, and
@@ -274,11 +278,13 @@ func certificateTemplateDifferences(templateCertificate *x509.Certificate, certi
 	if !certificate.NotAfter.Equal(templateCertificate.NotAfter) {
 		validity = describeValidityDifference(certificate, templateCertificate)
 	}
+	notBeforeMismatch := compareNotBefore && !certificate.NotBefore.Equal(templateCertificate.NotBefore)
 	for _, field := range []struct {
 		name   string
 		differ bool
 	}{
 		{"subject", !reflect.DeepEqual(certificate.Subject.ToRDNSequence(), templateCertificate.Subject.ToRDNSequence())},
+		{"validity.not_before", notBeforeMismatch},
 		{validity, !certificate.NotAfter.Equal(templateCertificate.NotAfter)},
 		{"is_ca", certificate.IsCA != templateCertificate.IsCA},
 		{"basic_constraints_valid", certificate.BasicConstraintsValid != templateCertificate.BasicConstraintsValid},

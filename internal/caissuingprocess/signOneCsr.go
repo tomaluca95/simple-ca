@@ -94,6 +94,10 @@ func signOneCsr(
 	}
 
 	issuedAt := time.Now()
+	if issuedAt.Before(signing.certificate.NotBefore) {
+		return nil, nil, fmt.Errorf("%w: this CA is not valid before %s",
+			ErrInvalidLifetime, signing.certificate.NotBefore.UTC().Format(time.RFC3339))
+	}
 	notAfterValue := notAfter.UTC()
 	if err := checkLifetime(notAfterValue, issuedAt, signing.certificate.NotAfter); err != nil {
 		return nil, nil, err

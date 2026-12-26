@@ -182,6 +182,12 @@ func (caConfig CertificateAuthorityType) Validate() []error {
 			ErrInvalidConfig,
 		))
 	}
+	if !caConfig.Validity.NotBefore.IsZero() && !caConfig.Validity.NotAfter.IsZero() && !caConfig.Validity.NotAfter.After(caConfig.Validity.NotBefore) {
+		problems = append(problems, fmt.Errorf(
+			"%w: validity.not_before must be before validity.not_after",
+			ErrInvalidConfig,
+		))
+	}
 
 	problems = append(problems, caConfig.validatePolicy()...)
 

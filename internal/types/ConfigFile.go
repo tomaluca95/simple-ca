@@ -102,8 +102,8 @@ func (configFile ConfigFileType) validateHierarchy() []error {
 	return problems
 }
 
-// parentProblems checks caId against its parent: the parent exists, outlives it and has a
-// larger path_len.
+// parentProblems checks caId against its parent: the parent exists, outlives it, starts no
+// later when both declare a start, and has a larger path_len.
 func (configFile ConfigFileType) parentProblems(caId string) []error {
 	cas := configFile.CertificateAuthorities
 	parentId := cas[caId].Parent
@@ -117,6 +117,9 @@ func (configFile ConfigFileType) parentProblems(caId string) []error {
 	problems := []error{}
 	if cas[caId].Validity.NotAfter.After(parent.Validity.NotAfter) {
 		problems = append(problems, fmt.Errorf("%w: CA %q: validity.not_after is after the not_after of its parent %q", ErrInvalidConfig, caId, parentId))
+	}
+	if !parent.Validity.NotBefore.IsZero() && cas[caId].Validity.NotBefore.Before(parent.Validity.NotBefore) {
+		problems = append(problems, fmt.Errorf("%w: CA %q: validity.not_before is before the not_before of its parent %q", ErrInvalidConfig, caId, parentId))
 	}
 	if parent.PathLen != nil && cas[caId].PathLen != nil && *cas[caId].PathLen >= *parent.PathLen {
 		problems = append(problems, fmt.Errorf("%w: CA %q: path_len %d must be smaller than the path_len %d of its parent %q", ErrInvalidConfig, caId, *cas[caId].PathLen, *parent.PathLen, parentId))

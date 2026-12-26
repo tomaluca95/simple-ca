@@ -116,6 +116,7 @@ func (oneCa *OneCaType) adoptPendingChild(
 	childId string,
 	template *x509.Certificate,
 	publicKey crypto.PublicKey,
+	compareNotBefore bool,
 ) ([]byte, error) {
 	pending, pemBytes, err := oneCa.readPendingChild(childId)
 	if err != nil || pending == nil {
@@ -136,7 +137,7 @@ func (oneCa *OneCaType) adoptPendingChild(
 	if comparable, ok := pending.PublicKey.(interface{ Equal(crypto.PublicKey) bool }); ok {
 		samePublicKey = comparable.Equal(publicKey)
 	}
-	if !revoked && samePublicKey && len(certificateTemplateDifferences(template, pending)) == 0 {
+	if !revoked && samePublicKey && len(certificateTemplateDifferences(template, pending, compareNotBefore)) == 0 {
 		oneCa.logger.InfoContext(ctx, "adopting the CA certificate issued before an interrupted bootstrap", "child", childId, "serial", pending.SerialNumber.String())
 		return pemBytes, nil
 	}
