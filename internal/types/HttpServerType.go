@@ -20,6 +20,13 @@ type HttpServerType struct {
 	// requests still in flight. Required.
 	Timeout time.Duration `yaml:"timeout"`
 
+	// BaseContextPath is the path prefix every route is served under: routes
+	// become <base_context_path>/ca/<ca_id>/... . Empty serves the routes at
+	// their bare paths, so an upstream proxy can forward the full public URI
+	// without rewriting it. It must start with '/', must not end with '/' and
+	// must not contain '..'.
+	BaseContextPath string `yaml:"base_context_path"`
+
 	// Tls turns on HTTPS. Unset means plain HTTP, for a deployment where a
 	// proxy or a private network carries the transport security.
 	Tls *HttpServerTlsType `yaml:"tls"`
@@ -105,6 +112,18 @@ func (httpServer HttpServerType) Validate() []error {
 
 	if httpServer.Timeout <= 0 || httpServer.Timeout > MaxHttpServerTimeout {
 		problems = append(problems, fmt.Errorf("%w: http_server.timeout must be a duration in (0, %s], such as 5s", ErrInvalidConfig, MaxHttpServerTimeout))
+	}
+	if httpServer.BaseContextPath != "" {
+		base := httpServer.BaseContextPath
+		if !strings.HasPrefix(base, "/") {
+			problems = append(problems, fmt.Errorf("%w: http_server.base_context_path must start with '/'", ErrInvalidConfig))
+		}
+		if strings.HasSuffix(base, "/") {
+			problems = append(problems, fmt.Errorf("%w: http_server.base_context_path must not end with '/'", ErrInvalidConfig))
+		}
+		if strings.Contains(base, "..") {
+			problems = append(problems, fmt.Errorf("%w: http_server.base_context_path must not contain '..'", ErrInvalidConfig))
+		}
 	}
 	if httpServer.Tls != nil {
 		problems = append(problems, httpServer.Tls.validate()...)

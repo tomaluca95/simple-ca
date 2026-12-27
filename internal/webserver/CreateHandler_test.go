@@ -443,6 +443,38 @@ func TestCrlAvailableBeforeFirstRevoke(t *testing.T) {
 	}
 }
 
+// TestBaseContextPathServesRoutesUnderThePrefix pins that http_server.base_context_path moves
+// every route under the prefix, so an upstream proxy can forward the full public URI without
+// rewriting it: the prefixed path answers and the bare path no longer exists.
+func TestBaseContextPathServesRoutesUnderThePrefix(t *testing.T) {
+	logger := slog.Default()
+
+	dataDirectory := t.TempDir()
+	caId := "test_ca_1"
+
+	opaServer := newOpaServer(t, http.StatusOK, `{"result": {"allow": true}}`)
+
+	configFile := newWebserverConfig(t, dataDirectory, opaServer.URL)
+	configFile.HttpServer = &types.HttpServerType{
+		ListenAddress:   "127.0.0.1",
+		ListenPort:      5000,
+		Timeout:         5 * time.Second,
+		BaseContextPath: "/pki",
+	}
+
+	h, err := webserver.CreateHandler(newServerContext(t), logger, configFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rr := serve(t, h, http.MethodGet, "/pki/ca/"+caId+"/crl.pem", "", nil); rr.Result().StatusCode != 200 {
+		t.Fatalf("prefixed crl.pem status = %d, want 200", rr.Result().StatusCode)
+	}
+	if rr := serve(t, h, http.MethodGet, "/ca/"+caId+"/crl.pem", "", nil); rr.Result().StatusCode != 404 {
+		t.Fatalf("bare crl.pem status = %d, want 404 under the prefix", rr.Result().StatusCode)
+	}
+}
+
 func TestPemResponsesContentType(t *testing.T) {
 	logger := slog.Default()
 

@@ -71,6 +71,10 @@ http_server:
     listen_port: 5000
     # Required: request and shutdown timeout, in (0, 10m].
     timeout: 5s
+    # Optional: path prefix every route is served under, so an upstream proxy
+    # can forward the full public URI without rewriting it. Routes become
+    # <base_context_path>/ca/<ca_id>/... . Starts with '/', no trailing '/'.
+    # base_context_path: /pki
     # Optional built-in TLS, see "HTTP server" below.
     tls:
         certificate_file: /etc/simple-ca/server.crt
@@ -458,6 +462,12 @@ owner or that user -- or has no DACL at all -- is refused, with the `icacls`
 line that fixes it in the error.
 
 ## HTTP server
+
+`http_server.base_context_path` (optional) serves every route under a path
+prefix: with `/pki` the routes become `/pki/ca/<ca_id>/crl.pem` and friends, so
+an upstream proxy can forward the full public URI without rewriting it. It must
+start with `/`, must not end with `/` and must not contain `..`; unset serves
+the bare `/ca/<ca_id>/...` routes.
 
 Without `http_server.tls` the listener speaks plain HTTP: bearer tokens and
 issued PEMs travel in cleartext, so keep `listen_address` on a loopback address

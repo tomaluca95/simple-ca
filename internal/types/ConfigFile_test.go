@@ -253,6 +253,33 @@ func TestValidateConfig(t *testing.T) {
 			expectedProblems: []string{"http_server.listen_port must not be 0"},
 		},
 		{
+			name: "http server base context path valid",
+			mutate: func(configObject *types.ConfigFileType) {
+				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, BaseContextPath: "/pki"}
+			},
+		},
+		{
+			name: "http server base context path without leading slash",
+			mutate: func(configObject *types.ConfigFileType) {
+				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, BaseContextPath: "pki"}
+			},
+			expectedProblems: []string{"http_server.base_context_path must start with '/'"},
+		},
+		{
+			name: "http server base context path with trailing slash",
+			mutate: func(configObject *types.ConfigFileType) {
+				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, BaseContextPath: "/pki/"}
+			},
+			expectedProblems: []string{"http_server.base_context_path must not end with '/'"},
+		},
+		{
+			name: "http server base context path with dot dot",
+			mutate: func(configObject *types.ConfigFileType) {
+				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, BaseContextPath: "/a/../b"}
+			},
+			expectedProblems: []string{"http_server.base_context_path must not contain '..'"},
+		},
+		{
 			name:             "negative opa timeout",
 			mutate:           ca(func(caConfig *types.CertificateAuthorityType) { caConfig.Policy.Timeout = -1 * time.Second }),
 			expectedProblems: []string{"policy.timeout must be a duration in (0, 1m0s]"},

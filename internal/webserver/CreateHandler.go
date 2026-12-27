@@ -58,7 +58,16 @@ func CreateHandler(
 		mux.HandleFunc("GET "+prefix+"/certificates/{serial}", httpWrapper.Certificate)
 	}
 
-	return requestLogger(logger, mux), nil
+	// base_context_path serves every route under a path prefix, so an upstream
+	// proxy can forward the full public URI without rewriting it. Empty keeps
+	// the bare routes. The http_server block is optional here: the listener is
+	// opened by main, which refuses a missing block before serving.
+	var handler http.Handler = mux
+	if configFile.HttpServer != nil && configFile.HttpServer.BaseContextPath != "" {
+		handler = http.StripPrefix(configFile.HttpServer.BaseContextPath, mux)
+	}
+
+	return requestLogger(logger, handler), nil
 }
 
 type httpWrapperType struct {
