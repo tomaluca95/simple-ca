@@ -57,6 +57,14 @@ func CreateHandler(
 		mux.HandleFunc("POST "+prefix+"/revoke", httpWrapper.Revoke)
 		mux.HandleFunc("GET "+prefix+"/certificates/{serial}", httpWrapper.Certificate)
 	}
+	if configFile.HttpServer != nil && configFile.HttpServer.DiscoveryPolicy != nil {
+		discovery := &discoveryHandler{
+			logger: logger,
+			policy: *configFile.HttpServer.DiscoveryPolicy,
+			cas:    cas,
+		}
+		mux.HandleFunc("GET "+discoveryRoute, discovery.Index)
+	}
 
 	// base_context_path serves every route under a path prefix, so an upstream
 	// proxy can forward the full public URI without rewriting it. Empty keeps

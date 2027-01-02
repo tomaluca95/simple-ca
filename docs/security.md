@@ -40,5 +40,18 @@ The example policies document, next to each rule, the risk it closes:
   the usages a leaf gets, no revoke or read of a CA certificate; a refused
   sign names its reasons (only "no valid token" to an unauthenticated caller).
 
+## CA discovery
+
+`GET /ca/index.json` is served only when `http_server.discovery_policy` is
+configured. A request is refused before any CA is read unless the policy
+answers `{"allow": true}` for `input.action: "list"`; a broken or unreachable
+policy fails closed with `503 policy_unavailable`. The listing carries only
+public certificate metadata (id, parent, common name, key type, validity and
+relative routes) of active CAs: a CA is omitted when its certificate is outside
+its validity window or when it or an ancestor is revoked in a parent's
+revocation index. A state read error fails the whole answer with `500` instead
+of silently dropping a CA. Discovery grants no sign, revoke or read permission
+on any CA: each of those still asks that CA's policy.
+
 A policy that allows everything issues whatever a well-formed CSR asks for
 within the checks above: allowlisting is the policy's job.

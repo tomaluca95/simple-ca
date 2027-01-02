@@ -427,6 +427,19 @@ func TestValidateConfig(t *testing.T) {
 			expectedProblems: []string{`policy.url "" is not a valid http(s) URL`, "policy.timeout must be a duration in (0, 1m0s]"},
 		},
 		{
+			name: "valid discovery policy",
+			mutate: func(configObject *types.ConfigFileType) {
+				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, DiscoveryPolicy: &types.PolicyType{Url: "http://opa.example/v1/data/simple_ca_discovery/decision", Timeout: 500 * time.Millisecond}}
+			},
+		},
+		{
+			name: "discovery policy with an empty url and timeout",
+			mutate: func(configObject *types.ConfigFileType) {
+				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, DiscoveryPolicy: &types.PolicyType{}}
+			},
+			expectedProblems: []string{`discovery_policy.url "" is not a valid http(s) URL`, "discovery_policy.timeout must be a duration in (0, 1m0s]"},
+		},
+		{
 			name: "tls unknown client auth",
 			mutate: func(configObject *types.ConfigFileType) {
 				configObject.HttpServer = &types.HttpServerType{ListenAddress: "127.0.0.1", ListenPort: 5000, Timeout: 5 * time.Second, Tls: &types.HttpServerTlsType{CertificateFile: "s.crt", PrivateKeyFile: "s.key", ClientAuth: "maybe"}}

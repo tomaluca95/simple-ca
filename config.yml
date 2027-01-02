@@ -7,6 +7,11 @@ http_server:
     listen_address: 127.0.0.1
     listen_port: 5000
     timeout: 5s
+    # Optional: authorizes GET /ca/index.json, the active CA discovery
+    # document. Without this block the route is not served.
+    # discovery_policy:
+    #     url: http://localhost:8181/v1/data/simple_ca_discovery/decision
+    #     timeout: 500ms
 certificate_authorities:
     root:
         subject:

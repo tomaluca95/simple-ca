@@ -195,16 +195,22 @@ func (caConfig CertificateAuthorityType) Validate() []error {
 }
 
 func (caConfig CertificateAuthorityType) validatePolicy() []error {
-	if caConfig.Policy == nil {
-		return []error{fmt.Errorf("%w: policy must be set", ErrInvalidConfig)}
+	return caConfig.Policy.validate("policy")
+}
+
+// validate checks one OPA policy block: URL and timeout are required. key is
+// the configuration key the problem names (policy, discovery_policy).
+func (policy *PolicyType) validate(key string) []error {
+	if policy == nil {
+		return []error{fmt.Errorf("%w: %s must be set", ErrInvalidConfig, key)}
 	}
 	problems := []error{}
-	parsedUrl, err := url.Parse(caConfig.Policy.Url)
+	parsedUrl, err := url.Parse(policy.Url)
 	if err != nil || (parsedUrl.Scheme != "http" && parsedUrl.Scheme != "https") || parsedUrl.Host == "" {
-		problems = append(problems, fmt.Errorf("%w: policy.url %q is not a valid http(s) URL", ErrInvalidConfig, caConfig.Policy.Url))
+		problems = append(problems, fmt.Errorf("%w: %s.url %q is not a valid http(s) URL", ErrInvalidConfig, key, policy.Url))
 	}
-	if caConfig.Policy.Timeout <= 0 || caConfig.Policy.Timeout > MaxPolicyTimeout {
-		problems = append(problems, fmt.Errorf("%w: policy.timeout must be a duration in (0, %s], such as 500ms", ErrInvalidConfig, MaxPolicyTimeout))
+	if policy.Timeout <= 0 || policy.Timeout > MaxPolicyTimeout {
+		problems = append(problems, fmt.Errorf("%w: %s.timeout must be a duration in (0, %s], such as 500ms", ErrInvalidConfig, key, MaxPolicyTimeout))
 	}
 	return problems
 }

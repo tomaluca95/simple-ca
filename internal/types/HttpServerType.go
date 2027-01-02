@@ -30,6 +30,10 @@ type HttpServerType struct {
 	// Tls turns on HTTPS. Unset means plain HTTP, for a deployment where a
 	// proxy or a private network carries the transport security.
 	Tls *HttpServerTlsType `yaml:"tls"`
+
+	// DiscoveryPolicy authorizes GET <base_context_path>/ca/index.json, the
+	// list of active CAs. Unset means the endpoint is not served.
+	DiscoveryPolicy *PolicyType `yaml:"discovery_policy"`
 }
 
 // Client certificate modes of http_server.tls.client_auth.
@@ -127,6 +131,9 @@ func (httpServer HttpServerType) Validate() []error {
 	}
 	if httpServer.Tls != nil {
 		problems = append(problems, httpServer.Tls.validate()...)
+	}
+	if httpServer.DiscoveryPolicy != nil {
+		problems = append(problems, httpServer.DiscoveryPolicy.validate("discovery_policy")...)
 	}
 	return problems
 }

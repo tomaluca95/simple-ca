@@ -46,13 +46,17 @@ var errorAnswers = []errorAnswer{
 // failWith answers err, met while doing what ("signing a CSR"), from
 // errorAnswers. A refusal is logged as a warning, a failure as an error.
 func (httpWrapper *httpWrapperType) failWith(w http.ResponseWriter, r *http.Request, what string, err error) {
+	answerFailure(httpWrapper.logger, w, r, what, err)
+}
+
+func answerFailure(logger *slog.Logger, w http.ResponseWriter, r *http.Request, what string, err error) {
 	for _, answer := range errorAnswers {
 		if errors.Is(err, answer.err) {
 			level := slog.LevelWarn
 			if answer.status >= http.StatusInternalServerError {
 				level = slog.LevelError
 			}
-			httpWrapper.logger.Log(r.Context(), level, "refused "+what, "err", err)
+			logger.Log(r.Context(), level, "refused "+what, "err", err)
 			detail := answer.detail
 			if detail == "" {
 				detail = err.Error()
@@ -61,7 +65,7 @@ func (httpWrapper *httpWrapperType) failWith(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	httpWrapper.logger.ErrorContext(r.Context(), "failed "+what, "err", err)
+	logger.ErrorContext(r.Context(), "failed "+what, "err", err)
 	fail(w, http.StatusInternalServerError, codeInternal, "unexpected error in "+what)
 }
 

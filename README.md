@@ -75,6 +75,11 @@ http_server:
     # can forward the full public URI without rewriting it. Routes become
     # <base_context_path>/ca/<ca_id>/... . Starts with '/', no trailing '/'.
     # base_context_path: /pki
+    # Optional: authorizes GET <base_context_path>/ca/index.json, the list of
+    # active CAs. Unset means the endpoint is not served. See "CA discovery".
+    # discovery_policy:
+    #     url: http://localhost:8181/v1/data/simple_ca_discovery/decision
+    #     timeout: 500ms
     # Optional built-in TLS, see "HTTP server" below.
     tls:
         certificate_file: /etc/simple-ca/server.crt
@@ -613,11 +618,12 @@ example rule closes.
 
 ### What the policy receives
 
-Every input has `action` (`sign`, `revoke` or `read`), `runtime` (`http`, or
-`cli` with an empty `authorization` and no `remote_addr`), `remote_addr`,
+Every input has `action` (`sign`, `revoke`, `read`, or `list` for the
+server-level discovery policy, which gets no `ca` field), `runtime` (`http`,
+or `cli` with an empty `authorization` and no `remote_addr`), `remote_addr`,
 `authorization` (the request's header), `ca` (`{"id", "parent"}`, `parent`
-empty for a root) and, when the client presented a verified TLS certificate,
-`client_certificate`. Then, per action:
+empty for a root, on per-CA actions) and, when the client presented a verified
+TLS certificate, `client_certificate`. Then, per action:
 
 - `sign`: `kind` (`leaf`, or `ca` when the CSR's basicConstraints says cA),
   `csr`, `not_after` (RFC 3339), `lifetime_seconds` and `metadata` (`{}` when
@@ -738,6 +744,13 @@ Every CA has the same routes under `/ca/<ca_id>/`:
 | `POST revoke` | JSON `{"serial": "<decimal>"}` or `{"certificate": "<PEM>"}`, plus an optional `"reason"`; `202` once in the CRL |
 | `GET certificates/<serial>` | JSON record of one certificate this CA issued, see "Certificate records" |
 
+A server-level route lists the active CAs when `http_server.discovery_policy`
+is configured (see "CA discovery"):
+
+| route | answer |
+|---|---|
+| `GET ca/index.json` | JSON `{"certificate_authorities":[...]}`; `403 not_authorized` or `503 policy_unavailable` when the policy refuses or cannot be asked |
+
 Routing is the standard library's `http.ServeMux`: another method on a route
 answers `405` with `Allow`, `HEAD` is answered on the `GET` routes, a path that
 is not clean is redirected (`301`) and any other path is `404`. Those answers
@@ -756,6 +769,51 @@ Every refusal is JSON `{"error": "<code>", "detail": "<what is wrong>"}`.
 `409 ca_revoked` when the CA was revoked by its parent,
 `422 idempotency_key_reused`, `503 policy_unavailable` and
 `500 internal_error`.
+
+### CA discovery
+
+`GET /ca/index.json` (under `base_context_path` when configured) lists the CAs
+this server can issue with right now. It is served only when
+`http_server.discovery_policy` is configured; without the block the route is
+`404`. The policy is asked once per request with `action: "list"` and the same
+base input as the CA policies (`runtime`, `remote_addr`, `authorization` and,
+for a verified TLS client, `client_certificate`); no per-CA input is sent. A
+deny is `403 not_authorized` with the policy's reasons, an unreachable or
+malformed decision is `503 policy_unavailable`, and a CA state that cannot be
+read (for example an unreadable revocation index) is `500 internal_error`.
+
+Only CAs whose own certificate is within its validity window and that are not
+revoked by an ancestor are listed (`status: "active"`). Discovery says nothing
+about what each CA's policy lets a caller sign, revoke or read: those requests
+still ask the CA's own policy. CAs are sorted by `id`; the answer is
+`Cache-Control: no-store`.
+
+```json
+{
+  "certificate_authorities": [
+    {
+      "id": "generic",
+      "parent": "root",
+      "status": "active",
+      "common_name": "Example Issuing CA",
+      "key_type": "rsa",
+      "not_before": "2026-12-26T00:00:00Z",
+      "not_after": "2031-01-01T00:00:00Z",
+      "links": {
+        "ca_pem": "generic/ca.pem",
+        "chain_pem": "generic/chain.pem",
+        "root_pem": "generic/root.pem",
+        "crl_pem": "generic/crl.pem"
+      }
+    }
+  ]
+}
+```
+
+`parent` is `null` for a root. The `links` values are relative to the
+discovery document's directory, so resolving them against the discovery URL
+gives `<base_context_path>/ca/<id>/...` even behind a proxy that rewrites the
+public path prefix.
 
 ### Sign metadata
 

@@ -503,14 +503,12 @@ func (oneCa *OneCaType) signingContext() signingCa {
 // CA still loads and still publishes its CRL, so the certificates it issued
 // can be revoked, but it issues nothing new.
 func (oneCa *OneCaType) notRevokedByAncestor() error {
-	for current := oneCa; current.parent != nil; current = current.parent {
-		entry, err := current.parent.revocationEntry(current.caCertificate.SerialNumber)
-		if err != nil {
-			return err
-		}
-		if entry != nil {
-			return fmt.Errorf("%w: CA %q (serial %s) is revoked by %q", ErrCaRevoked, current.caId, current.caCertificate.SerialNumber, current.parent.caId)
-		}
+	revoked, err := oneCa.revokedByAncestor()
+	if err != nil {
+		return err
+	}
+	if revoked != nil {
+		return fmt.Errorf("%w: CA %q (serial %s) is revoked by %q", ErrCaRevoked, revoked.caId, revoked.caCertificate.SerialNumber, revoked.parent.caId)
 	}
 	return nil
 }
